@@ -10,6 +10,7 @@ import { adminPhotoRoutes } from './routes/admin-photos.js';
 import { adminImportRoutes } from './routes/admin-import.js';
 import { publicRoutes } from './routes/public.js';
 import { fileRoutes } from './routes/files.js';
+import { startImporter } from './services/importer.js';
 
 export function createApp(config = loadConfig()) {
   const app = express();
@@ -64,4 +65,5 @@ if (isMain) {
   app.listen(config.port, () => {
     console.log(`SharePhotos listening on http://0.0.0.0:${config.port}`);
   });
+  startImporter({ db: app.locals.db, config });
 }
