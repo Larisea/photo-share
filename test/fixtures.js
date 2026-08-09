@@ -1,3 +1,13 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const fixturesDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
+
+export function fixtureHeic() {
+  return fs.readFileSync(path.join(fixturesDir, 'rainbow.heic'));
+}
+
 export async function fixtureJpeg(withExif = true) {
   const sharp = (await import('sharp')).default;
   const raw = await sharp({

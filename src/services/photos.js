@@ -1,8 +1,10 @@
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { analyzeImage, generateDerivatives, extFromMime } from '../utils/image.js';
 import { extractExif } from '../utils/exif.js';
 import { originalPath, thumbPath, thumbWebpPath, safeUnlink } from '../utils/fsx.js';
+import { isHeicFile, convertHeicToJpeg } from '../utils/heic.js';
 import { getAlbum } from './albums.js';
 
 export function normalizePhotoRow(row) {
@@ -45,10 +47,27 @@ export async function savePhotoFromFile(db, config, albumId, filePath, originalN
     throw err;
   }
 
+  let sourcePath = filePath;
+  let workName = originalName;
+  let decoded;
+  if (isHeicFile(filePath)) {
+    decoded = path.join(config.tmpDir, `${crypto.randomUUID()}.jpg`);
+    try {
+      await convertHeicToJpeg(filePath, decoded);
+    } catch {
+      const err = new Error('file is not a valid image');
+      err.status = 400;
+      throw err;
+    }
+    sourcePath = decoded;
+    workName = originalName.replace(/\.(heic|heif)$/i, '.jpg');
+  }
+
   let info;
   try {
-    info = await analyzeImage(filePath);
+    info = await analyzeImage(sourcePath);
   } catch {
+    if (decoded) safeUnlink(decoded);
     const err = new Error('file is not a valid image');
     err.status = 400;
     throw err;
@@ -65,9 +84,9 @@ export async function savePhotoFromFile(db, config, albumId, filePath, originalN
       .run(
         albumId,
         `${'pending'}.${ext}`,
-        originalName,
+        workName,
         info.mime,
-        fs.statSync(filePath).size,
+        fs.statSync(sourcePath).size,
         info.width,
         info.height,
         null
@@ -82,7 +101,7 @@ export async function savePhotoFromFile(db, config, albumId, filePath, originalN
     const medium = thumbPath(config, photoId, 'medium');
     const thumbWebp = thumbWebpPath(config, photoId, 'thumb');
     const mediumWebp = thumbWebpPath(config, photoId, 'medium');
-    await generateDerivatives(filePath, {
+    await generateDerivatives(sourcePath, {
       thumbPath: thumb,
       mediumPath: medium,
       thumbWebpPath: thumbWebp,
@@ -90,10 +109,10 @@ export async function savePhotoFromFile(db, config, albumId, filePath, originalN
     });
 
     try {
-      fs.renameSync(filePath, finalOriginal);
+      fs.renameSync(sourcePath, finalOriginal);
     } catch {
-      fs.copyFileSync(filePath, finalOriginal);
-      fs.unlinkSync(filePath);
+      fs.copyFileSync(sourcePath, finalOriginal);
+      fs.unlinkSync(sourcePath);
     }
 
     const exif = await extractExif(finalOriginal);
@@ -103,6 +122,7 @@ export async function savePhotoFromFile(db, config, albumId, filePath, originalN
       photoId
     );
   } catch (err) {
+    if (decoded) safeUnlink(decoded);
     if (photoId) {
       db.prepare('DELETE FROM photos WHERE id = ?').run(photoId);
       safeUnlink(thumbPath(config, photoId, 'thumb'));
@@ -114,6 +134,7 @@ export async function savePhotoFromFile(db, config, albumId, filePath, originalN
     throw err;
   }
 
+  if (decoded) safeUnlink(filePath);
   return getPhoto(db, photoId);
 }
 

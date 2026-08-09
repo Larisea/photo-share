@@ -6,7 +6,7 @@ import request from 'supertest';
 import { makeConfig, makeApp, cleanup } from './helpers.js';
 import { initDb } from '../src/db.js';
 import { scanOnce, startImporter, getImportState } from '../src/services/importer.js';
-import { fixtureJpeg } from './fixtures.js';
+import { fixtureJpeg, fixtureHeic } from './fixtures.js';
 
 function makeImporterEnv(overrides = {}) {
   const config = makeConfig(overrides);
@@ -169,6 +169,32 @@ test('scanOnce records an error when the import dir is unreadable', async () => 
 
   const state = getImportState();
   assert.ok(state.lastError, 'scan error is recorded');
+  db.close();
+  fs.rmSync(config.dataDir, { recursive: true, force: true });
+});
+
+test('scanOnce imports heic files and archives the original', async () => {
+  const { config, db } = makeImporterEnv();
+  const dir = path.join(config.importDir, 'HeicAlbum');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'a.heic'), fixtureHeic());
+
+  await scanOnce(db, config);
+  await scanOnce(db, config);
+
+  const album = db.prepare("SELECT * FROM albums WHERE title = 'HeicAlbum'").get();
+  assert.ok(album, 'album auto-created');
+  const photos = db.prepare('SELECT * FROM photos WHERE album_id = ?').all(album.id);
+  assert.equal(photos.length, 1);
+  assert.equal(photos[0].mime, 'image/jpeg');
+
+  assert.ok(fs.existsSync(path.join(config.importDoneDir, 'HeicAlbum', 'a.heic')), 'heic archived');
+  assert.ok(!fs.existsSync(path.join(dir, 'a.heic')), 'heic source consumed');
+  assert.ok(fs.existsSync(path.join(config.thumbsDir, `${photos[0].id}-thumb.webp`)), 'webp generated');
+  assert.ok(
+    fs.existsSync(path.join(config.uploadsDir, String(album.id), `${photos[0].id}.jpg`)),
+    'jpeg original stored'
+  );
   db.close();
   fs.rmSync(config.dataDir, { recursive: true, force: true });
 });

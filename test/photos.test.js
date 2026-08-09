@@ -4,7 +4,7 @@ import request from 'supertest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeApp, cleanup } from './helpers.js';
-import { fixtureJpeg } from './fixtures.js';
+import { fixtureJpeg, fixtureHeic } from './fixtures.js';
 
 async function adminCookie(app) {
   const res = await request(app).post('/api/admin/auth/login').send({
@@ -165,4 +165,32 @@ test('savePhotoFromFile imports a photo from an on-disk path', async () => {
   assert.ok(!fs.existsSync(src), 'source file should be moved out');
   assert.ok(fs.existsSync(path.join(app.locals.config.thumbsDir, `${photo.id}-thumb.webp`)));
   cleanup(app, app.locals.config);
+});
+
+test('upload of a heic file converts to a jpeg original with derivatives', async () => {
+  const app = makeApp();
+  const cookie = await adminCookie(app);
+  const album = await createAlbum(app, cookie, 'HEIC Album');
+  const config = app.locals.config;
+
+  const up = await request(app)
+    .post(`/api/admin/albums/${album.id}/photos`)
+    .set('Cookie', cookie)
+    .attach('photos', fixtureHeic(), 'photo.heic');
+  assert.equal(up.status, 201);
+  assert.ok(up.body.results[0].ok);
+
+  const photo = up.body.results[0].photo;
+  assert.equal(photo.mime, 'image/jpeg');
+  assert.equal(photo.originalName, 'photo.jpg');
+  assert.ok(!photo.exif, 'fixture has no exif');
+
+  assert.ok(fs.existsSync(path.join(config.thumbsDir, `${photo.id}-thumb.jpg`)));
+  assert.ok(fs.existsSync(path.join(config.thumbsDir, `${photo.id}-thumb.webp`)));
+  assert.ok(fs.existsSync(path.join(config.thumbsDir, `${photo.id}-medium.jpg`)));
+  assert.ok(
+    fs.existsSync(path.join(config.uploadsDir, String(album.id), `${photo.id}.jpg`)),
+    'jpeg original stored'
+  );
+  cleanup(app, config);
 });

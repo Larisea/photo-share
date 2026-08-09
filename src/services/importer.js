@@ -5,7 +5,7 @@ import { createAlbum } from './albums.js';
 import { mapLimit } from '../utils/concurrency.js';
 import { safeUnlink } from '../utils/fsx.js';
 
-const IMAGE_EXT = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
+const IMAGE_EXT = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif'];
 const TEMP_RE = /\.(part|tmp|partial|swp)$/i;
 
 const state = {

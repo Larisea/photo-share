@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 
-export const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+export const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif']);
 
 export function extFromMime(mime) {
   const map = {
@@ -8,6 +8,8 @@ export function extFromMime(mime) {
     'image/png': 'png',
     'image/webp': 'webp',
     'image/gif': 'gif',
+    'image/heic': 'heic',
+    'image/heif': 'heif',
   };
   return map[mime] || 'jpg';
 }
