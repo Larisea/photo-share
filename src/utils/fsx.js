@@ -13,6 +13,10 @@ export function thumbPath(config, photoId, size) {
   return path.join(config.thumbsDir, `${photoId}-${size}.jpg`);
 }
 
+export function thumbWebpPath(config, photoId, size) {
+  return path.join(config.thumbsDir, `${photoId}-${size}.webp`);
+}
+
 export function safeUnlink(filePath) {
   try {
     fs.unlinkSync(filePath);
