@@ -3,10 +3,10 @@ import fs from 'node:fs';
 import { getPhoto } from '../services/photos.js';
 import { getAlbumRaw } from '../services/albums.js';
 import { albumCookieName, verifyAlbumToken } from '../auth.js';
-import { originalPath, thumbPath } from '../utils/fsx.js';
+import { originalPath, thumbPath, thumbWebpPath } from '../utils/fsx.js';
 import { extFromMime } from '../utils/image.js';
 
-const THUMB_RE = /^(\d+)-(thumb|medium)\.jpg$/;
+const THUMB_RE = /^(\d+)-(thumb|medium)\.(jpg|webp)$/;
 
 function canAccess(db, config, req, photoId) {
   const photo = getPhoto(db, photoId);
@@ -31,14 +31,16 @@ export function fileRoutes() {
     if (!m) return res.status(404).json({ error: 'not found' });
     const photoId = Number(m[1]);
     const size = m[2];
+    const format = m[3];
 
     const { photo, allowed } = canAccess(req.app.locals.db, req.app.locals.config, req, photoId);
     if (!photo) return res.status(404).json({ error: 'not found' });
     if (!allowed) return res.status(403).json({ error: 'locked' });
 
-    const filePath = thumbPath(req.app.locals.config, photoId, size);
+    const config = req.app.locals.config;
+    const filePath = format === 'webp' ? thumbWebpPath(config, photoId, size) : thumbPath(config, photoId, size);
     if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'not found' });
-    res.set('Content-Type', 'image/jpeg');
+    res.set('Content-Type', format === 'webp' ? 'image/webp' : 'image/jpeg');
     res.set('Cache-Control', 'public, max-age=86400');
     res.sendFile(filePath);
   });

@@ -61,3 +61,23 @@ test('password album files are protected', async () => {
   assert.equal(origOk.status, 200);
   cleanup(app, app.locals.config);
 });
+
+test('webp thumbnails are served with correct content type', async () => {
+  const app = makeApp();
+  const cookie = await adminCookie(app);
+  const album = await createAlbum(app, cookie, { title: 'WebP' });
+  const photo = await uploadPhoto(app, cookie, album.id);
+
+  const thumbWebp = await request(app).get(`/files/thumbs/${photo.id}-thumb.webp`);
+  assert.equal(thumbWebp.status, 200);
+  assert.equal(thumbWebp.headers['content-type'], 'image/webp');
+
+  const mediumWebp = await request(app).get(`/files/thumbs/${photo.id}-medium.webp`);
+  assert.equal(mediumWebp.status, 200);
+  assert.equal(mediumWebp.headers['content-type'], 'image/webp');
+
+  const stillJpg = await request(app).get(`/files/thumbs/${photo.id}-thumb.jpg`);
+  assert.equal(stillJpg.status, 200);
+  assert.equal(stillJpg.headers['content-type'], 'image/jpeg');
+  cleanup(app, app.locals.config);
+});
