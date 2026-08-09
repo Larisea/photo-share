@@ -29,6 +29,8 @@ export function removeAlbumFiles(config, albumId, photos) {
   for (const p of photos) {
     safeUnlink(thumbPath(config, p.id, 'thumb'));
     safeUnlink(thumbPath(config, p.id, 'medium'));
+    safeUnlink(thumbWebpPath(config, p.id, 'thumb'));
+    safeUnlink(thumbWebpPath(config, p.id, 'medium'));
   }
   try {
     fs.rmSync(albumUploadDir(config, albumId), { recursive: true, force: true });

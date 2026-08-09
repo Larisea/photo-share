@@ -11,8 +11,9 @@ test('thumbWebpPath builds webp derivative path', () => {
   assert.equal(thumbWebpPath(config, 7, 'thumb'), path.join('/data/thumbs', '7-thumb.webp'));
 });
 
-test('removeAlbumFiles removes jpeg and webp derivatives', () => {
+test('removeAlbumFiles removes jpeg and webp derivatives', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fsx-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const thumbs = path.join(dir, 'thumbs');
   const albumDir = path.join(dir, 'uploads', '3');
   fs.mkdirSync(thumbs, { recursive: true });
@@ -29,5 +30,4 @@ test('removeAlbumFiles removes jpeg and webp derivatives', () => {
     assert.ok(!fs.existsSync(path.join(thumbs, n)), `${n} should be removed`);
   }
   assert.ok(!fs.existsSync(albumDir), 'album dir removed');
-  fs.rmSync(dir, { recursive: true, force: true });
 });
