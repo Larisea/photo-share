@@ -312,9 +312,13 @@ a { color: inherit; text-decoration: none; }
   padding: 1rem;
   z-index: 80;
   opacity: 0;
+  pointer-events: none;
   transition: opacity 0.3s var(--ease);
 }
-.overlay.show { opacity: 1; }
+.overlay.show {
+  opacity: 1;
+  pointer-events: auto;
+}
 .gate-card {
   background: var(--paper);
   border-radius: 6px;
