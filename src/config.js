@@ -16,6 +16,7 @@ export function loadConfig(env = process.env) {
     dataDir,
     uploadsDir: path.join(dataDir, 'uploads'),
     thumbsDir: path.join(dataDir, 'thumbs'),
+    tmpDir: path.join(dataDir, 'tmp'),
     dbPath: path.join(dataDir, 'app.db'),
   };
 
@@ -26,7 +27,7 @@ export function loadConfig(env = process.env) {
     throw new Error('SESSION_SECRET is required and must be at least 16 characters');
   }
 
-  for (const dir of [config.uploadsDir, config.thumbsDir]) {
+  for (const dir of [config.uploadsDir, config.thumbsDir, config.tmpDir]) {
     fs.mkdirSync(dir, { recursive: true });
   }
 
