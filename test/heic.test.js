@@ -55,6 +55,13 @@ test('convertHeicToJpeg rejects corrupt or non-heic content', async () => {
   fs.rmSync(path.dirname(src), { recursive: true, force: true });
 });
 
+test('convertHeicToJpeg rejects heic beyond the pixel budget', async () => {
+  const src = tmp('big.heic');
+  fs.writeFileSync(src, fixtureHeic()); // 451x461
+  await assert.rejects(convertHeicToJpeg(src, tmp('out.jpg'), 1000));
+  fs.rmSync(path.dirname(src), { recursive: true, force: true });
+});
+
 test('embedExif writes exifr-parseable metadata into a jpeg', async () => {
   const sharp = (await import('sharp')).default;
   const piexif = (await import('piexifjs')).default;

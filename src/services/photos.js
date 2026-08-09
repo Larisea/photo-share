@@ -54,10 +54,11 @@ export async function savePhotoFromFile(db, config, albumId, filePath, originalN
     decoded = path.join(config.tmpDir, `${crypto.randomUUID()}.jpg`);
     try {
       await convertHeicToJpeg(filePath, decoded);
-    } catch {
-      const err = new Error('file is not a valid image');
-      err.status = 400;
-      throw err;
+    } catch (err) {
+      if (decoded) safeUnlink(decoded);
+      const e = new Error(err?.message || 'file is not a valid image');
+      e.status = 400;
+      throw e;
     }
     sourcePath = decoded;
     workName = originalName.replace(/\.(heic|heif)$/i, '.jpg');

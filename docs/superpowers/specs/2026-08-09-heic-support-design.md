@@ -32,7 +32,7 @@ src/
 ├─ services/photos.js   # savePhotoFromFile 增加 HEIC 分支
 ├─ services/importer.js # IMAGE_EXT 增加 .heic/.heif
 └─ utils/image.js       # ALLOWED_MIME/extFromMime 增加 heic/heif(一致性)
-package.json            # + heic-convert(prod);piexifjs 移至 dependencies(视 EXIF 情况)
+package.json            # + heic-convert、libheif-js(prod);piexifjs 移至 dependencies
 test/
 ├─ fixtures.js          # 有效 HEIC fixture(几 KB)
 ├─ heic.test.js         # 新增:检测/解码/拒收测试
@@ -48,11 +48,12 @@ export function isHeicFile(filePath) {
   // 任一命中即为 HEIC(先扩展名,后内容)
 }
 
-export async function convertHeicToJpeg(srcPath, outPath) {
-  // 读 src,heic-convert convert({ buffer, format: 'JPEG', quality: 0.9 })
-  // 多图/序列(convertAll)取首帧
-  // 写出到 outPath
-  // 解码失败抛错(由调用方按非图片处理)
+export async function convertHeicToJpeg(srcPath, outPath, maxPixels = MAX_HEIC_PIXELS) {
+  // 1) 用 libheif-js 解析容器读取宽高(便宜,不解码像素),超过 1 亿像素(默认)则拒绝
+  // 2) heic-convert convert({ buffer, format: 'JPEG', quality: 0.9 }) 解码为 JPEG
+  // 3) 多图/序列(convertAll)取首帧
+  // 4) exifr 读源 EXIF → piexifjs 回写(失败则跳过,不阻断)
+  // 5) 写出到 outPath;解码/预算失败抛错(由调用方按非图片处理)
 }
 ```
 

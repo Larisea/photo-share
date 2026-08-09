@@ -2,9 +2,11 @@ import fs from 'node:fs';
 import convert from 'heic-convert';
 import exifr from 'exifr';
 import piexif from 'piexifjs';
+import libheif from 'libheif-js/wasm-bundle.js';
 
 const HEIC_EXT_RE = /\.(heic|heif)$/i;
 const HEIC_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1', 'heif']);
+const MAX_HEIC_PIXELS = 100_000_000;
 
 export function isHeicFile(filePath) {
   if (HEIC_EXT_RE.test(filePath)) return true;
@@ -23,8 +25,27 @@ export function isHeicFile(filePath) {
   }
 }
 
-export async function convertHeicToJpeg(srcPath, outPath) {
+export async function heicDimensions(buffer) {
+  await libheif.ready;
+  let decoder;
+  let images;
+  try {
+    decoder = new libheif.HeifDecoder();
+    images = decoder.decode(buffer);
+    if (!images.length) throw new Error('HEIF image not found');
+    return { width: images[0].get_width(), height: images[0].get_height() };
+  } finally {
+    if (images) for (const img of images) img.free();
+    if (decoder) decoder.decoder.delete();
+  }
+}
+
+export async function convertHeicToJpeg(srcPath, outPath, maxPixels = MAX_HEIC_PIXELS) {
   const input = await fs.promises.readFile(srcPath);
+  const { width, height } = await heicDimensions(input);
+  if (width * height > maxPixels) {
+    throw new Error(`HEIC image too large (${width}x${height})`);
+  }
   const output = await convert({ buffer: input, format: 'JPEG', quality: 0.9 });
   let jpeg = Buffer.from(output);
   try {
@@ -72,14 +93,12 @@ export function embedExif(jpegBuffer, data) {
   if (data.LensModel) exif[piexif.ExifIFD.LensModel] = data.LensModel;
   if (Object.keys(exif).length) dict['Exif'] = exif;
 
-  if (Array.isArray(data.GPSLatitude) && data.GPSLatitudeRef) {
+  if (Array.isArray(data.GPSLatitude) && data.GPSLatitudeRef && Array.isArray(data.GPSLongitude) && data.GPSLongitudeRef) {
     dict['GPS'] = {
       [piexif.GPSIFD.GPSLatitudeRef]: data.GPSLatitudeRef,
       [piexif.GPSIFD.GPSLatitude]: data.GPSLatitude.map(toRational),
-      [piexif.GPSIFD.GPSLongitudeRef]: data.GPSLongitudeRef || 'E',
-      [piexif.GPSIFD.GPSLongitude]: Array.isArray(data.GPSLongitude)
-        ? data.GPSLongitude.map(toRational)
-        : [[0, 1], [0, 1], [0, 1]],
+      [piexif.GPSIFD.GPSLongitudeRef]: data.GPSLongitudeRef,
+      [piexif.GPSIFD.GPSLongitude]: data.GPSLongitude.map(toRational),
     };
   }
 
