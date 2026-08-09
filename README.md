@@ -36,6 +36,8 @@ npm start                   # 默认 http://localhost:3000
 
 ## 生产部署
 
+> 📖 详细的逐步部署教程见 [`docs/DEPLOY.md`](docs/DEPLOY.md)(从拉取仓库到 HTTPS 全流程)。
+
 ### 一键部署(推荐)
 
 在服务器上拉取代码后直接执行:
