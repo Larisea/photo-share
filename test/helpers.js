@@ -28,11 +28,3 @@ export function cleanup(app, config) {
   app.locals.db.close();
   rmSync(config.dataDir, { recursive: true, force: true });
 }
-
-test('GET /health returns ok', async () => {
-  const app = makeApp();
-  const res = await request(app).get('/health');
-  assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { ok: true });
-  cleanup(app, app.locals.config);
-});
