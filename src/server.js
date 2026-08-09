@@ -1,0 +1,30 @@
+import express from 'express';
+import { loadConfig } from './config.js';
+import { initDb } from './db.js';
+
+export function createApp(config = loadConfig()) {
+  const app = express();
+  app.locals.config = config;
+  app.locals.db = initDb(config);
+
+  app.use(express.json());
+  app.use(express.urlencoded({ extended: true }));
+
+  app.get('/health', (req, res) => {
+    res.json({ ok: true });
+  });
+
+  app.use('/api', (req, res) => {
+    res.status(404).json({ error: 'not found' });
+  });
+
+  return app;
+}
+
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('src/server.js')) {
+  const config = loadConfig();
+  const app = createApp(config);
+  app.listen(config.port, () => {
+    console.log(`SharePhotos listening on http://0.0.0.0:${config.port}`);
+  });
+}
