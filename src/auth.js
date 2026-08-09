@@ -1,9 +1,14 @@
 import crypto from 'node:crypto';
 
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const ALBUM_TTL_MS = 24 * 60 * 60 * 1000;
 const COOKIE_NAME = 'sp_session';
 const LOGIN_LIMIT = 10;
 const LOGIN_WINDOW_MS = 60 * 1000;
+
+export function albumCookieName(albumId) {
+  return `sp_album_${albumId}`;
+}
 
 function sign(payload, secret) {
   return crypto.createHmac('sha256', secret).update(payload).digest('base64url');
@@ -41,6 +46,33 @@ export function sessionCookieOptions() {
     maxAge: SESSION_TTL_MS,
     secure: false,
   };
+}
+
+export function albumCookieOptions() {
+  return {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: ALBUM_TTL_MS,
+    secure: false,
+  };
+}
+
+export function createAlbumToken(secret, albumId) {
+  const payload = Buffer.from(
+    JSON.stringify({ sub: `album:${albumId}`, exp: Date.now() + ALBUM_TTL_MS })
+  ).toString('base64url');
+  return `${payload}.${sign(payload, secret)}`;
+}
+
+export function verifyAlbumToken(token, secret, albumId) {
+  if (!verifySessionToken(token, secret)) return false;
+  try {
+    const payload = JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString());
+    return payload.sub === `album:${albumId}`;
+  } catch {
+    return false;
+  }
 }
 
 export function createRateLimiter({ limit = LOGIN_LIMIT, windowMs = LOGIN_WINDOW_MS } = {}) {
