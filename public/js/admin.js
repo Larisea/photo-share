@@ -238,7 +238,9 @@ function setUploading(active) {
 }
 
 function uploadFiles(files) {
-  const imageFiles = [...files].filter((f) => f.type.startsWith('image/'));
+  const imageFiles = [...files].filter(
+    (f) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name || '')
+  );
   if (!imageFiles.length) {
     toast('请选择图片文件');
     return;
