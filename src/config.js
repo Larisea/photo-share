@@ -22,6 +22,11 @@ export function loadConfig(env = process.env) {
     tmpDir: path.join(dataDir, 'tmp'),
     dbPath: path.join(dataDir, 'app.db'),
     uploadConcurrency: parseInt(env.UPLOAD_CONCURRENCY || '2', 10),
+    importDir: path.join(dataDir, 'import'),
+    importDoneDir: path.join(dataDir, 'import', 'done'),
+    importInterval: parseInt(env.IMPORT_INTERVAL || '3000', 10),
+    importConcurrency: parseInt(env.IMPORT_CONCURRENCY || '2', 10),
+    importEnabled: env.IMPORT_ENABLED !== 'false',
   };
 
   if (!config.adminPassword) {
@@ -31,7 +36,7 @@ export function loadConfig(env = process.env) {
     throw new Error('SESSION_SECRET is required and must be at least 16 characters');
   }
 
-  for (const dir of [config.uploadsDir, config.thumbsDir, config.tmpDir]) {
+  for (const dir of [config.uploadsDir, config.thumbsDir, config.tmpDir, config.importDir]) {
     fs.mkdirSync(dir, { recursive: true });
   }
 
