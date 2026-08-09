@@ -22,7 +22,7 @@ export async function analyzeImage(filePath) {
   };
 }
 
-export async function generateDerivatives(filePath, { thumbPath, mediumPath }) {
+export async function generateDerivatives(filePath, { thumbPath, mediumPath, thumbWebpPath, mediumWebpPath }) {
   await sharp(filePath, { failOn: 'error', animated: false })
     .rotate()
     .resize(400, 400, { fit: 'cover', withoutEnlargement: true })
@@ -34,4 +34,19 @@ export async function generateDerivatives(filePath, { thumbPath, mediumPath }) {
     .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
     .jpeg({ quality: 85, mozjpeg: true })
     .toFile(mediumPath);
+
+  if (thumbWebpPath) {
+    await sharp(filePath, { failOn: 'error', animated: false })
+      .rotate()
+      .resize(400, 400, { fit: 'cover', withoutEnlargement: true })
+      .webp({ quality: 90 })
+      .toFile(thumbWebpPath);
+  }
+  if (mediumWebpPath) {
+    await sharp(filePath, { failOn: 'error', animated: false })
+      .rotate()
+      .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 90 })
+      .toFile(mediumWebpPath);
+  }
 }
