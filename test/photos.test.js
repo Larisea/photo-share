@@ -121,3 +121,48 @@ test('delete photo removes files and db row', async () => {
   assert.ok(!fs.existsSync(path.join(config.thumbsDir, '1-thumb.jpg')));
   cleanup(app, config);
 });
+
+test('upload produces webp derivatives and delete removes them', async () => {
+  const app = makeApp();
+  const cookie = await adminCookie(app);
+  const album = await createAlbum(app, cookie);
+  const jpeg = await fixtureJpeg();
+  const config = app.locals.config;
+
+  const up = await request(app)
+    .post(`/api/admin/albums/${album.id}/photos`)
+    .set('Cookie', cookie)
+    .attach('photos', jpeg, 'photo.jpg');
+  assert.equal(up.status, 201);
+  assert.ok(up.body.results[0].ok);
+
+  assert.ok(fs.existsSync(path.join(config.thumbsDir, '1-thumb.webp')));
+  assert.ok(fs.existsSync(path.join(config.thumbsDir, '1-medium.webp')));
+  assert.ok(fs.existsSync(path.join(config.thumbsDir, '1-thumb.jpg')));
+
+  await request(app)
+    .delete(`/api/admin/photos/${up.body.results[0].photo.id}`)
+    .set('Cookie', cookie);
+
+  assert.ok(!fs.existsSync(path.join(config.thumbsDir, '1-thumb.webp')));
+  assert.ok(!fs.existsSync(path.join(config.thumbsDir, '1-medium.webp')));
+  cleanup(app, config);
+});
+
+test('savePhotoFromFile imports a photo from an on-disk path', async () => {
+  const app = makeApp();
+  const cookie = await adminCookie(app);
+  const album = await createAlbum(app, cookie);
+  const jpeg = await fixtureJpeg();
+  const src = path.join(app.locals.config.tmpDir, 'disk-import.jpg');
+  fs.writeFileSync(src, jpeg);
+
+  const { savePhotoFromFile } = await import('../src/services/photos.js');
+  const photo = await savePhotoFromFile(app.locals.db, app.locals.config, album.id, src, 'disk.jpg');
+
+  assert.equal(photo.originalName, 'disk.jpg');
+  assert.equal(photo.albumId, album.id);
+  assert.ok(!fs.existsSync(src), 'source file should be moved out');
+  assert.ok(fs.existsSync(path.join(app.locals.config.thumbsDir, `${photo.id}-thumb.webp`)));
+  cleanup(app, app.locals.config);
+});

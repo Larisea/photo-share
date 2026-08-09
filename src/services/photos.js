@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { analyzeImage, generateDerivatives, extFromMime } from '../utils/image.js';
 import { extractExif } from '../utils/exif.js';
-import { originalPath, thumbPath, safeUnlink } from '../utils/fsx.js';
+import { originalPath, thumbPath, thumbWebpPath, safeUnlink } from '../utils/fsx.js';
 import { getAlbum } from './albums.js';
 
 export function normalizePhotoRow(row) {
@@ -37,7 +37,7 @@ export function getPhoto(db, id) {
   return normalizePhotoRow(db.prepare('SELECT * FROM photos WHERE id = ?').get(id));
 }
 
-export async function saveUploadedPhoto(db, config, albumId, file) {
+export async function savePhotoFromFile(db, config, albumId, filePath, originalName = 'photo.jpg') {
   const album = getAlbum(db, albumId);
   if (!album) {
     const err = new Error('album not found');
@@ -47,7 +47,7 @@ export async function saveUploadedPhoto(db, config, albumId, file) {
 
   let info;
   try {
-    info = await analyzeImage(file.path);
+    info = await analyzeImage(filePath);
   } catch {
     const err = new Error('file is not a valid image');
     err.status = 400;
@@ -64,9 +64,9 @@ export async function saveUploadedPhoto(db, config, albumId, file) {
       .run(
         albumId,
         `${'pending'}.${ext}`,
-        file.originalname || 'photo.jpg',
+        originalName,
         info.mime,
-        file.size,
+        fs.statSync(filePath).size,
         info.width,
         info.height,
         null
@@ -79,13 +79,20 @@ export async function saveUploadedPhoto(db, config, albumId, file) {
 
     const thumb = thumbPath(config, photoId, 'thumb');
     const medium = thumbPath(config, photoId, 'medium');
-    await generateDerivatives(file.path, { thumbPath: thumb, mediumPath: medium });
+    const thumbWebp = thumbWebpPath(config, photoId, 'thumb');
+    const mediumWebp = thumbWebpPath(config, photoId, 'medium');
+    await generateDerivatives(filePath, {
+      thumbPath: thumb,
+      mediumPath: medium,
+      thumbWebpPath: thumbWebp,
+      mediumWebpPath: mediumWebp,
+    });
 
     try {
-      fs.renameSync(file.path, finalOriginal);
+      fs.renameSync(filePath, finalOriginal);
     } catch {
-      fs.copyFileSync(file.path, finalOriginal);
-      fs.unlinkSync(file.path);
+      fs.copyFileSync(filePath, finalOriginal);
+      fs.unlinkSync(filePath);
     }
 
     const exif = await extractExif(finalOriginal);
@@ -97,13 +104,19 @@ export async function saveUploadedPhoto(db, config, albumId, file) {
   } catch (err) {
     if (photoId) {
       db.prepare('DELETE FROM photos WHERE id = ?').run(photoId);
+      safeUnlink(thumbPath(config, photoId, 'thumb'));
+      safeUnlink(thumbPath(config, photoId, 'medium'));
+      safeUnlink(thumbWebpPath(config, photoId, 'thumb'));
+      safeUnlink(thumbWebpPath(config, photoId, 'medium'));
     }
-    safeUnlink(thumbPath(config, photoId, 'thumb'));
-    safeUnlink(thumbPath(config, photoId, 'medium'));
     throw err;
   }
 
   return getPhoto(db, photoId);
+}
+
+export async function saveUploadedPhoto(db, config, albumId, file) {
+  return savePhotoFromFile(db, config, albumId, file.path, file.originalname || 'photo.jpg');
 }
 
 export function deletePhoto(db, config, id) {
@@ -114,5 +127,7 @@ export function deletePhoto(db, config, id) {
   safeUnlink(originalPath(config, photo.albumId, id, ext));
   safeUnlink(thumbPath(config, id, 'thumb'));
   safeUnlink(thumbPath(config, id, 'medium'));
+  safeUnlink(thumbWebpPath(config, id, 'thumb'));
+  safeUnlink(thumbWebpPath(config, id, 'medium'));
   return true;
 }
