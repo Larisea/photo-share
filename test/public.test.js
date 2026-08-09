@@ -88,3 +88,16 @@ test('nonexistent album returns 404', async () => {
   assert.equal(res.status, 404);
   cleanup(app, app.locals.config);
 });
+
+test('photo list exposes webp derivative urls', async () => {
+  const app = makeApp();
+  const cookie = await adminCookie(app);
+  const album = await createAlbum(app, cookie, { title: 'WebP URLs' });
+  const photo = await uploadPhoto(app, cookie, album.id);
+
+  const res = await request(app).get(`/api/albums/${album.id}/photos`);
+  const p = res.body.photos[0];
+  assert.ok(p.thumbWebp.includes(`/files/thumbs/${photo.id}-thumb.webp`));
+  assert.ok(p.mediumWebp.includes(`/files/thumbs/${photo.id}-medium.webp`));
+  cleanup(app, app.locals.config);
+});

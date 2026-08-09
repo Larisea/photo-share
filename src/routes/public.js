@@ -17,7 +17,9 @@ function coverUrl(album) {
 function photoUrls(photo) {
   return {
     thumb: `/files/thumbs/${photo.id}-thumb.jpg`,
+    thumbWebp: `/files/thumbs/${photo.id}-thumb.webp`,
     medium: `/files/thumbs/${photo.id}-medium.jpg`,
+    mediumWebp: `/files/thumbs/${photo.id}-medium.webp`,
     original: `/files/albums/${photo.albumId}/${photo.id}/original`,
   };
 }

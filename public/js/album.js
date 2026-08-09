@@ -14,7 +14,10 @@ function photoTile(photo, index) {
   const label = [photo.exif?.dateTaken, photo.exif?.camera].filter(Boolean).join(' · ');
   return `
     <button class="tile" data-index="${index}" style="animation-delay:${Math.min(index * 30, 500)}ms">
-      <img src="${photo.thumb}" alt="${escapeHtml(photo.originalName)}" loading="lazy" />
+      <picture>
+        <source type="image/webp" srcset="${photo.thumbWebp}" />
+        <img src="${photo.thumb}" alt="${escapeHtml(photo.originalName)}" loading="lazy" />
+      </picture>
       <span class="hover-info">${escapeHtml(label || photo.originalName)}</span>
     </button>`;
 }

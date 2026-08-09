@@ -18,6 +18,8 @@ export function createLightbox({ onNavigate } = {}) {
   function render() {
     const photo = photos[index];
     if (!photo) return;
+    const source = document.getElementById('lb-source');
+    if (source) source.srcset = photo.mediumWebp;
     img.src = photo.medium;
     img.alt = photo.originalName;
     counter.textContent = `${index + 1} / ${photos.length}`;
