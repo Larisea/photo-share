@@ -75,20 +75,20 @@ if (isHeicFile(filePath)) {
 }
 ```
 
-- 之后整条现有流水线改为基于 `sourcePath` 与 `workName`(sharp 分析/衍生物/rename/EXIF 均不变)。
-- 成功后 **删除原始 HEIC 源文件**(`safeUnlink(filePath)`),保证:
+- 之后整条现有流水线改为基于 `sourcePath` 与 `workName`:`analyzeImage`、`INSERT` 时的 `fs.statSync(filePath)`、generateDerivatives、rename 全部针对**解码后的 JPEG**(而非原始 HEIC)。
+- 成功后 **删除原始 HEIC 源文件**(`safeUnlink(filePath)` 置于成功路径末尾、try 块之外,失败回滚不触碰源文件),保证:
   - 上传路径:multer 临时文件被清理,不残留。
   - 导入路径:HEIC 源文件被"消费",与现有"源文件移出 import 目录"契约一致,**避免下次扫描重复导入**。
-- 失败回滚:清理已生成的衍生物与 DB 行,并清理解码的临时 JPEG;原始 HEIC 保留(导入可重试)。
+- 失败回滚:清理已生成的衍生物与 DB 行,并清理解码产生的临时 JPEG;原始 HEIC 保留(导入可重试)。
 - `original_name` 后缀改写为 `.jpg`,避免下载文件名与内容不符。
 
 ### 4.3 EXIF 保留
 
-转换后的 JPEG 需要携带 EXIF 供 `extractExif(finalOriginal)` 读取:
+heic-convert 输出 JPEG 走 `jpeg-js`,会丢弃元数据,因此 **exifr + piexifjs 回写是主路径**(而非兜底):
 
-- 若 heic-convert 输出已内嵌 EXIF → 无需额外处理(实现时验证)。
-- 若未内嵌 → 用 `exifr` 从 HEIC 源读取 EXIF,再以 `piexifjs` 写入解码后的 JPEG(`piexifjs` 从 devDependencies 移到 dependencies)。
-- 无法回写时降级:DB 的 `exif_data` 可为空,浏览仍可用(与现有无 EXIF 图片行为一致),不阻断导入。
+- `convertHeicToJpeg` 内部:用 `exifr.parse(srcPath)` 读取 HEIC 的 EXIF → 以 `piexifjs` 写入解码后的 JPEG,**在函数返回前完成**,保证后续 `extractExif(finalOriginal)` 直接读到。
+- `piexifjs` 从 devDependencies 移到 dependencies。
+- 无 EXIF 或回写失败时降级:DB 的 `exif_data` 可为空,浏览仍可用(与现有无 EXIF 图片行为一致),不阻断导入。
 
 ### 4.4 热文件夹 importer
 
@@ -109,7 +109,7 @@ if (isHeicFile(filePath)) {
 
 - 解码失败(损坏/非真正 HEIC/受保护文件):`convertHeicToJpeg` 抛错 → `savePhotoFromFile` 按非图片抛 400,上传返回 `ok:false`,导入计 `failed` 并保留原文件。
 - 解码产物临时文件:失败时清理,成功后不再保留。
-- 原始 HEIC 源:仅在全流程成功后删除;失败则保留(导入可重试)。
+- 原始 HEIC 源:**仅导入路径**在失败时保留(可重试);上传路径的 multer 临时文件由路由 catch 无条件清理(admin-photos.js 现有逻辑),成功路径由 savePhotoFromFile 删除。
 
 ## 7. 测试
 
@@ -118,7 +118,7 @@ if (isHeicFile(filePath)) {
 - 有效 HEIC fixture:解码后生成 jpg 原图 + thumb/medium/webp 衍生物;DB mime=`image/jpeg`;EXIF(如有)入库。
 - 导入路径:heic 文件入库、done/ 存档为 HEIC、源文件被消费(import 目录清空)。
 - 上传回归:jpg/png/webp/gif 行为不变。
-- fixture 获取:实现时尝试用可用工具/脚本生成;无法生成则使用用户提供的一枚 iPhone 实拍 HEIC(小文件)。
+- fixture 获取:heic-convert 仅解码、仓库内无 HEIC 编码器,需用外部工具(`heif-enc`/ffmpeg/macOS `sips`)或**用户提供的一枚 iPhone 实拍 HEIC** 生成 fixture。测试将 fixture 路径作为输入;解码/导入相关测试在 fixture 就位前视为阻塞,`ftypheic` magic-bytes 合成检测测试不受影响。
 
 ## 8. 部署与文档
 
