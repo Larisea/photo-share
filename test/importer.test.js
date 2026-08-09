@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { makeConfig } from './helpers.js';
+import request from 'supertest';
+import { makeConfig, makeApp, cleanup } from './helpers.js';
 import { initDb } from '../src/db.js';
 import { scanOnce, startImporter, getImportState } from '../src/services/importer.js';
 import { fixtureJpeg } from './fixtures.js';
@@ -120,4 +121,22 @@ test('startImporter skips when disabled', () => {
   assert.equal(scheduled, false, 'should not schedule when disabled');
   db.close();
   fs.rmSync(config.dataDir, { recursive: true, force: true });
+});
+
+test('admin import status endpoint requires auth and reports state', async () => {
+  const app = makeApp();
+  const unauth = await request(app).get('/api/admin/import/status');
+  assert.equal(unauth.status, 401);
+
+  const login = await request(app).post('/api/admin/auth/login').send({
+    username: 'admin',
+    password: 'test-password',
+  });
+  const cookie = login.headers['set-cookie'][0].split(';')[0];
+  const res = await request(app).get('/api/admin/import/status').set('Cookie', cookie);
+  assert.equal(res.status, 200);
+  assert.equal(typeof res.body.enabled, 'boolean');
+  assert.equal(typeof res.body.running, 'boolean');
+  assert.ok(Array.isArray(res.body.results));
+  cleanup(app, app.locals.config);
 });

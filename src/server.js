@@ -7,6 +7,7 @@ import { initDb } from './db.js';
 import { adminAuthRoutes } from './routes/admin-auth.js';
 import { adminAlbumRoutes } from './routes/admin-albums.js';
 import { adminPhotoRoutes } from './routes/admin-photos.js';
+import { adminImportRoutes } from './routes/admin-import.js';
 import { publicRoutes } from './routes/public.js';
 import { fileRoutes } from './routes/files.js';
 
@@ -26,6 +27,7 @@ export function createApp(config = loadConfig()) {
   app.use('/api/admin/auth', adminAuthRoutes());
   app.use('/api/admin/albums', adminAlbumRoutes());
   app.use('/api/admin', adminPhotoRoutes());
+  app.use('/api/admin', adminImportRoutes());
   app.use('/api', publicRoutes());
   app.use('/files', fileRoutes());
 
