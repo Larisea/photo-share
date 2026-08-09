@@ -36,6 +36,20 @@ npm start                   # 默认 http://localhost:3000
 
 ## 生产部署
 
+### 一键部署(推荐)
+
+在服务器上拉取代码后直接执行:
+
+```bash
+git clone https://github.com/Larisea/photo-share.git /opt/sharephotos
+cd /opt/sharephotos
+bash deploy.sh                    # 默认端口 3000
+# bash deploy.sh --port 8080      # 指定端口
+# SERVICE_USER=sharephotos bash deploy.sh   # 以专用用户运行
+```
+
+脚本会自动:安装 Node.js(若缺失)→ 安装依赖 → 生成 `.env`(随机管理员密码与密钥,并显示一次)→ 注册 systemd 服务并开机自启 → 启动并自检健康接口。
+
 ### 使用 pm2
 
 ```bash
