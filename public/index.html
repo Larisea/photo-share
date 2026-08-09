@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f4f1ea" />
+  <title>相簿 · SharePhotos</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body class="grain">
+  <header class="masthead">
+    <a class="wordmark" href="/">相簿<em> · SharePhotos</em></a>
+    <div class="meta mono">
+      <div class="topline">SHARED ALBUMS</div>
+      <div>点击封面进入相册</div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1 class="section-title">照片收藏</h1>
+    <p class="section-sub">精选相册 · 原图可下载</p>
+    <hr class="rule" />
+    <div id="grid" class="album-grid"></div>
+    <div id="loading" class="spinner"></div>
+    <div id="empty" class="state" hidden>
+      <div class="glyph">∅</div>
+      <h2>还没有相册</h2>
+      <p>管理员登录后即可创建相册并上传照片。</p>
+    </div>
+    <div id="error" class="state" hidden>
+      <div class="glyph">!</div>
+      <h2>加载失败</h2>
+      <p id="error-msg"></p>
+      <button class="btn" onclick="location.reload()">重试</button>
+    </div>
+  </main>
+
+  <script type="module" src="/js/gallery.js"></script>
+</body>
+</html>

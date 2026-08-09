@@ -1,6 +1,7 @@
 import express from 'express';
+import path from 'node:path';
 import cookieParser from 'cookie-parser';
-import { loadConfig } from './config.js';
+import { loadConfig, ROOT_DIR } from './config.js';
 import { initDb } from './db.js';
 import { adminAuthRoutes } from './routes/admin-auth.js';
 import { adminAlbumRoutes } from './routes/admin-albums.js';
@@ -27,8 +28,25 @@ export function createApp(config = loadConfig()) {
   app.use('/api', publicRoutes());
   app.use('/files', fileRoutes());
 
+  const publicDir = path.join(ROOT_DIR, 'public');
+  app.use(express.static(publicDir, { index: false }));
+
+  app.get('/album/:id', (req, res) => {
+    res.sendFile(path.join(publicDir, 'album.html'));
+  });
+  app.get('/admin', (req, res) => {
+    res.sendFile(path.join(publicDir, 'admin.html'));
+  });
+  app.get('/', (req, res) => {
+    res.sendFile(path.join(publicDir, 'index.html'));
+  });
+
   app.use('/api', (req, res) => {
     res.status(404).json({ error: 'not found' });
+  });
+
+  app.use((req, res) => {
+    res.status(404).send('Not Found');
   });
 
   return app;
