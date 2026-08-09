@@ -18,7 +18,7 @@
 
 - 目录约定:`data/import/<相册标题>/` 下的图片自动导入到标题对应的相册;相册不存在则自动创建。
 - 自动触发:服务端轮询扫描,无需浏览器操作。
-- 导入成功后原文件归档到 `data/import/done/<相册标题>/`,不删除(可回溯)。
+- 导入成功后原文件归档到 `data/import/done/<相册标题>/`(在源文件被移入 uploads 之前复制,不删除,可回溯)。
 - 处理中保护:文件大小在两次连续扫描间稳定才处理,避免复制一半就导入。
 - 失败文件保留在原处,不阻塞其他文件,可重试。
 - 后台管理页显示导入状态(路径、是否在扫描、最近结果:成功/失败数)。
@@ -32,6 +32,7 @@
 - 文件服务 `files.js` 支持 `.webp` 访问(thumb/medium)。
 - 前端 `album.js`(缩略图)与 `lightbox.js`(大图)改用 `<picture>` 优先 WebP,不支持时回退 JPEG。
 - 原图下载保持原样,不生成 WebP。
+- 相册封面(`coverUrl`,public.js)与后台照片网格继续使用 `-thumb.jpg`,不切换 WebP(明确决策,非遗漏)。
 
 ## 3. 技术选型
 
@@ -47,12 +48,11 @@
 ```
 SharePhotos/
 ├─ src/
-│  ├─ config.js               # + importDir/importDoneDir/importInterval/importConcurrency
-│  ├─ server.js               # 启动时开启 importScheduler(仅在主进程)
+│  ├─ config.js               # + importDir/importDoneDir/importInterval/importConcurrency/importEnabled
 │  ├─ services/importer.js    # 新增:扫描、导入、归档、状态管理
 │  ├─ services/photos.js      # 抽出 savePhotoFromFile(db, config, albumId, filePath, originalName)
 │  ├─ routes/admin-import.js  # 新增:GET /api/admin/import/status
-│  └─ routes/admin.js         # 挂载
+│  └─ server.js               # 挂载 admin-import 路由 + 启动轮询(仅在主进程)
 ├─ public/js/admin.js         # 后台「热文件夹导入」面板 + 轮询
 ├─ public/admin.html          # 面板容器
 └─ data/import/               # 运行时生成(不入库)
@@ -62,12 +62,12 @@ SharePhotos/
 
 **importer.js 职责:**
 
-- `startImporter({ db, config })`:启动 `setInterval`,默认每 3 秒扫描一次。
-- `scanOnce(db, config)`:遍历 `importDir` 下所有子目录(顶层目录名即相册标题),对每个目录:
+- `startImporter({ db, config })`:启动 `setInterval`,默认每 3 秒扫描一次;若 `config.importEnabled === false` 则直接返回,不启动轮询。
+- `scanOnce(db, config)`:遍历 `importDir` 下所有子目录(顶层目录名即相册标题,**显式排除 `importDoneDir`**,否则 `done` 会被当成相册标题反复重导入),对每个目录:
   1. 读取图片文件列表(扩展名 jpg/jpeg/png/webp/gif)。
   2. 跳过 `.part`/`.tmp` 等临时文件。
-  3. 稳定性检查:记录上一轮文件大小,当前大小变化或目录仍在增长则跳过该文件。
-  4. 逐张 `savePhotoFromFile`,成功后移入 `done/<标题>/`;失败记录原因,文件留在原处。
+  3. 稳定性检查:记录上一轮各文件大小,当前大小与上轮不同则跳过该文件,视为复制中。
+  4. 逐张导入,归档与入库次序:**先把原文件复制**到 `done/<标题>/`(此刻源文件仍存在),再调用 `savePhotoFromFile`(其内部把工作文件移动进 uploads)。若导入失败,删除刚写入的 `done/` 副本并记录原因,原文件留在 `import/<标题>/` 待重试。
 - 内存状态 `importerState`:上一次扫描时间、是否正在扫描、本次/历史结果(`{ title, added, failed }` 列表)。
 - 并发:`importConcurrency`(默认 2),复用 `mapLimit`。
 
@@ -75,12 +75,15 @@ SharePhotos/
 
 ```js
 export async function savePhotoFromFile(db, config, albumId, filePath, originalName) {
-  // analyzeImage -> INSERT 占位行 -> 生成 thumb/medium/webp -> rename 原图 -> extractExif -> UPDATE
+  // analyzeImage -> INSERT 占位行 -> 生成 thumb/medium/webp -> rename 原图(移入 uploads) -> extractExif -> UPDATE
   // 失败时回滚 DB 行并清理已生成的衍生物
+  // 注意:该函数把 filePath 移动进 uploads;归档到 done/ 由 importer 另行 copy 处理
 }
 ```
 
 `saveUploadedPhoto(db, config, albumId, file)` 改为读取 `file.path` 后调用 `savePhotoFromFile`,保持上传行为不变。
+
+`savePhotoFromFile` 的错误契约:与 `saveUploadedPhoto` 一致——相册不存在抛 404(`status` 字段),非图片抛 400,均带 `err.status`。上传路由(admin-photos.js)与 importer 都据此把单张失败折叠进 `{ ok: false, error }`,不改现有上传错误语义。
 
 **config.js 新增:**
 
@@ -89,13 +92,14 @@ importDir: path.join(dataDir, 'import'),
 importDoneDir: path.join(dataDir, 'import', 'done'),
 importInterval: parseInt(env.IMPORT_INTERVAL || '3000', 10),
 importConcurrency: parseInt(env.IMPORT_CONCURRENCY || '2', 10),
+importEnabled: env.IMPORT_ENABLED !== 'false',   // 默认开启,可用 IMPORT_ENABLED=false 关闭
 ```
 
 `data/import` 随其他目录一起 mkdir。
 
 **admin-import.js:**
 
-- `GET /api/admin/import/status` → `{ enabled, importDir, running, lastScanAt, results: [{ title, added, failed }] }`
+- `GET /api/admin/import/status` → `{ enabled, importDir, running, lastScanAt, results: [{ title, added, failed }] }`,其中 `enabled` 即 `config.importEnabled`。
 - 复用 `requireAdmin`。
 
 **后台 UI(admin.js):**
@@ -154,7 +158,7 @@ function imgTag({ webp, jpg, alt }) {
 }
 ```
 
-lightbox 中 `img.src = photo.medium` 改为 `<picture>` 结构(lightbox 使用内联 HTML 而非 `<img src>`)。
+lightbox 中把 `<img id="lb-img">` 的赋值 `img.src = photo.medium` 改为 `<picture>` 结构(优先 WebP 源、回退 JPEG)。注意 lightbox.js 的触屏滑动/点击关闭事件绑定的就是该 `img` 元素(lightbox.js:76, 87-93),改造后需保证事件仍绑定到新 `<picture>` 内的实际展示元素,避免交互失效。
 
 ## 5. 数据模型
 
@@ -167,6 +171,8 @@ lightbox 中 `img.src = photo.medium` 改为 `<picture>` 结构(lightbox 使用�
 - 相册标题目录为空、无可导入图片:跳过。
 - 轮询周期内的扫描异常:捕获并记录,不崩溃主进程。
 - WebP 生成失败:回退(仅保留 JPEG),不影响导入/上传成功。
+- 相册标题解析语义:以 `data/import/<标题>/` 的目录名做**精确匹配**(区分大小写)查找相册,不存在则创建;若存在多个同名相册,取最早创建的(id 最小)。目录名先 `.trim()`,与后台创建相册时的去空格行为一致。importer 自动创建的相册无描述、无访问密码(明确默认,可在后台后续编辑)。归档目录名与导入目录名保持一致(原样 round-trip)。
+- 删除清理:照片/相册删除时,`deletePhoto`(photos.js)与 `removeAlbumFiles`(fsx.js)须一并清理同 id 的 `.webp` 衍生物(thumb-webp / medium-webp),避免残留孤儿文件。
 
 ## 7. 测试
 
@@ -176,12 +182,14 @@ lightbox 中 `img.src = photo.medium` 改为 `<picture>` 结构(lightbox 使用�
   - 新图片入库并归档到 `done/`。
   - 稳定性保护:大小仍在变化的文件不处理。
   - 非法文件跳过并记录失败。
+  - `done/` 目录被排除在扫描之外,不会把归档副本当相册标题反复重导入。
+  - 归档时序:导入成功后 `done/<标题>/` 存在副本,源文件已移入 uploads;导入失败时 `done/` 副本被清理、源文件留在原处。
 - 文件服务:`.webp` 返回正确 Content-Type;`.jpg` 行为不变。
 - 上传回归:`POST /api/admin/albums/:id/photos` 仍然生成 webp 且行为不变。
 
 ## 8. 部署与文档
 
-- README 增加「热文件夹导入」章节:目录约定、导入流程、`.env` 新变量(`IMPORT_INTERVAL`、`IMPORT_CONCURRENCY`)。
+- README 增加「热文件夹导入」章节:目录约定、导入流程、`.env` 新变量(`IMPORT_INTERVAL`、`IMPORT_CONCURRENCY`、`IMPORT_ENABLED`)。
 - 说明 WebP 自动优先、原图下载不变。
 
 ## 9. 不做的事(YAGNI)
