@@ -1,5 +1,6 @@
 import express from 'express';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cookieParser from 'cookie-parser';
 import { loadConfig, ROOT_DIR } from './config.js';
 import { initDb } from './db.js';
@@ -52,7 +53,10 @@ export function createApp(config = loadConfig()) {
   return app;
 }
 
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('src/server.js')) {
+const isMain =
+  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMain) {
   const config = loadConfig();
   const app = createApp(config);
   app.listen(config.port, () => {
