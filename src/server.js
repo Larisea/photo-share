@@ -3,6 +3,7 @@ import cookieParser from 'cookie-parser';
 import { loadConfig } from './config.js';
 import { initDb } from './db.js';
 import { adminAuthRoutes } from './routes/admin-auth.js';
+import { adminAlbumRoutes } from './routes/admin-albums.js';
 
 export function createApp(config = loadConfig()) {
   const app = express();
@@ -18,6 +19,7 @@ export function createApp(config = loadConfig()) {
   });
 
   app.use('/api/admin/auth', adminAuthRoutes());
+  app.use('/api/admin/albums', adminAlbumRoutes());
 
   app.use('/api', (req, res) => {
     res.status(404).json({ error: 'not found' });
