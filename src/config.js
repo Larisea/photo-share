@@ -21,6 +21,7 @@ export function loadConfig(env = process.env) {
     thumbsDir: path.join(dataDir, 'thumbs'),
     tmpDir: path.join(dataDir, 'tmp'),
     dbPath: path.join(dataDir, 'app.db'),
+    uploadConcurrency: parseInt(env.UPLOAD_CONCURRENCY || '2', 10),
   };
 
   if (!config.adminPassword) {

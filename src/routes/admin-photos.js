@@ -3,9 +3,10 @@ import crypto from 'node:crypto';
 import multer from 'multer';
 import path from 'node:path';
 import { requireAdmin } from '../auth.js';
-import { saveUploadedPhoto, deletePhoto, getPhoto } from '../services/photos.js';
+import { saveUploadedPhoto, deletePhoto } from '../services/photos.js';
 import { getAlbum } from '../services/albums.js';
 import { safeUnlink } from '../utils/fsx.js';
+import { mapLimit } from '../utils/concurrency.js';
 
 const MAX_FILE_SIZE = 200 * 1024 * 1024;
 
@@ -36,16 +37,16 @@ export function adminPhotoRoutes() {
         return res.status(400).json({ error: `upload failed: ${err.message}` });
       }
       const files = req.files || [];
-      const results = [];
-      for (const file of files) {
+      const { db, config: cfg } = req.app.locals;
+      const results = await mapLimit(files, cfg.uploadConcurrency, async (file) => {
         try {
-          const photo = await saveUploadedPhoto(req.app.locals.db, config, albumId, file);
-          results.push({ ok: true, photo });
+          const photo = await saveUploadedPhoto(db, cfg, albumId, file);
+          return { ok: true, photo };
         } catch (e) {
           safeUnlink(file.path);
-          results.push({ ok: false, error: e.message || 'failed' });
+          return { ok: false, error: e.message || 'failed' };
         }
-      }
+      });
       const failed = results.filter((r) => !r.ok).length;
       if (failed && failed === results.length) {
         return res.status(400).json({ results });

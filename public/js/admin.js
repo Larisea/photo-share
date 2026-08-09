@@ -211,6 +211,7 @@ const dropzone = document.getElementById('dropzone');
 const fileInput = document.getElementById('file-input');
 const uploadList = document.getElementById('upload-list');
 const progress = document.getElementById('upload-progress');
+let uploading = false;
 
 dropzone.addEventListener('click', () => fileInput.click());
 dropzone.addEventListener('dragover', (e) => {
@@ -228,64 +229,100 @@ fileInput.addEventListener('change', () => {
   fileInput.value = '';
 });
 
+function setUploading(active) {
+  dropzone.classList.toggle('disabled', active);
+  dropzone.style.pointerEvents = active ? 'none' : '';
+  progress.hidden = !active;
+  progress.value = 0;
+}
+
 function uploadFiles(files) {
   const imageFiles = [...files].filter((f) => f.type.startsWith('image/'));
   if (!imageFiles.length) {
     toast('请选择图片文件');
     return;
   }
+  if (uploading) return;
+  uploading = true;
+  setUploading(true);
+
   uploadList.innerHTML = '';
-  const fd = new FormData();
   const rows = imageFiles.map((f) => {
-    fd.append('photos', f);
     const row = document.createElement('div');
     row.className = 'upload-item';
-    row.innerHTML = `<span class="mono">上传中</span> ${escapeHtml(f.name)}<span class="status">0/${imageFiles.length}</span>`;
+    row.innerHTML = `<span>${escapeHtml(f.name)}</span><span class="status">等待中</span>`;
     uploadList.appendChild(row);
-    return { row, name: f.name };
+    return { row, file: f };
   });
-  progress.hidden = false;
-  progress.value = 0;
 
-  const xhr = new XMLHttpRequest();
-  xhr.open('POST', `/api/admin/albums/${currentAlbum.id}/photos`);
-  xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
-  xhr.upload.onprogress = (e) => {
-    if (e.lengthComputable) progress.value = (e.loaded / e.total) * 100;
-  };
-  xhr.onload = async () => {
-    progress.hidden = true;
-    if (xhr.status === 401) {
-      toast('登录已过期,请重新登录');
-      show('login');
-      return;
+  const UPLOAD_CHUNK = 5;
+  const total = rows.length;
+  let done = 0;
+  let failed = 0;
+
+  (async () => {
+    for (let start = 0; start < total; start += UPLOAD_CHUNK) {
+      const chunk = rows.slice(start, start + UPLOAD_CHUNK);
+      const fd = new FormData();
+      chunk.forEach(({ file }) => fd.append('photos', file));
+      chunk.forEach(({ row }) => {
+        row.querySelector('.status').textContent = '上传中';
+      });
+
+      await new Promise((resolve) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `/api/admin/albums/${currentAlbum.id}/photos`);
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) {
+            progress.value = ((start + (e.loaded / e.total) * chunk.length) / total) * 100;
+          }
+        };
+        xhr.onload = () => {
+          if (xhr.status === 401) {
+            toast('登录已过期,请重新登录');
+            show('login');
+            return resolve();
+          }
+          let results = [];
+          try {
+            results = JSON.parse(xhr.responseText).results;
+          } catch {
+            results = [];
+          }
+          results.forEach((r, i) => {
+            const status = chunk[i]?.row.querySelector('.status');
+            if (!status) return;
+            if (r?.ok) {
+              status.textContent = '✓';
+              status.classList.add('ok');
+              done++;
+            } else {
+              status.textContent = '失败';
+              status.classList.add('fail');
+              failed++;
+            }
+          });
+          resolve();
+        };
+        xhr.onerror = () => {
+          chunk.forEach(({ row }) => {
+            row.querySelector('.status').textContent = '失败';
+            row.querySelector('.status').classList.add('fail');
+          });
+          failed += chunk.length;
+          resolve();
+        };
+        xhr.send(fd);
+      });
     }
-    let results = [];
-    try {
-      results = JSON.parse(xhr.responseText).results;
-    } catch {
-      results = [];
-    }
-    rows.forEach(({ row, name }, i) => {
-      const r = results[i];
-      const status = row.querySelector('.status');
-      if (r?.ok) {
-        status.textContent = '✓';
-        status.classList.add('ok');
-      } else {
-        status.textContent = '失败';
-        status.classList.add('fail');
-      }
-    });
-    toast(`上传完成:${results.filter((r) => r?.ok).length}/${results.length}`);
+
+    uploading = false;
+    setUploading(false);
+    progress.value = 100;
+    toast(`上传完成:${done} 成功${failed ? `,${failed} 失败` : ''}`);
     await loadPhotos();
     await renderDashboard();
-  };
-  xhr.onerror = () => {
-    progress.hidden = true;
-    toast('上传失败,请检查网络');
-  };
-  xhr.send(fd);
+  })();
 }
 
 /* ---------- Boot ---------- */

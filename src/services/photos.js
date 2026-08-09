@@ -81,8 +81,12 @@ export async function saveUploadedPhoto(db, config, albumId, file) {
     const medium = thumbPath(config, photoId, 'medium');
     await generateDerivatives(file.path, { thumbPath: thumb, mediumPath: medium });
 
-    fs.copyFileSync(file.path, finalOriginal);
-    fs.unlinkSync(file.path);
+    try {
+      fs.renameSync(file.path, finalOriginal);
+    } catch {
+      fs.copyFileSync(file.path, finalOriginal);
+      fs.unlinkSync(file.path);
+    }
 
     const exif = await extractExif(finalOriginal);
     db.prepare('UPDATE photos SET filename = ?, exif_data = ? WHERE id = ?').run(
