@@ -36,17 +36,25 @@ export async function generateDerivatives(filePath, { thumbPath, mediumPath, thu
     .toFile(mediumPath);
 
   if (thumbWebpPath) {
-    await sharp(filePath, { failOn: 'error', animated: false })
-      .rotate()
-      .resize(400, 400, { fit: 'cover', withoutEnlargement: true })
-      .webp({ quality: 90 })
-      .toFile(thumbWebpPath);
+    try {
+      await sharp(filePath, { failOn: 'error', animated: false })
+        .rotate()
+        .resize(400, 400, { fit: 'cover', withoutEnlargement: true })
+        .webp({ quality: 90 })
+        .toFile(thumbWebpPath);
+    } catch {
+      // keep jpeg only
+    }
   }
   if (mediumWebpPath) {
-    await sharp(filePath, { failOn: 'error', animated: false })
-      .rotate()
-      .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 90 })
-      .toFile(mediumWebpPath);
+    try {
+      await sharp(filePath, { failOn: 'error', animated: false })
+        .rotate()
+        .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 90 })
+        .toFile(mediumWebpPath);
+    } catch {
+      // keep jpeg only
+    }
   }
 }

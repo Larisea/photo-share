@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
+import fs from 'node:fs';
 import { listAlbums, getAlbum, getAlbumRaw } from '../services/albums.js';
 import { listPhotos, normalizePhotoRow } from '../services/photos.js';
+import { thumbWebpPath } from '../utils/fsx.js';
 import {
   albumCookieName,
   albumCookieOptions,
@@ -14,12 +16,14 @@ function coverUrl(album) {
   return `/files/thumbs/${album.coverPhotoId}-thumb.jpg`;
 }
 
-function photoUrls(photo) {
+function photoUrls(photo, config) {
+  const thumbWebpExists = fs.existsSync(thumbWebpPath(config, photo.id, 'thumb'));
+  const mediumWebpExists = fs.existsSync(thumbWebpPath(config, photo.id, 'medium'));
   return {
     thumb: `/files/thumbs/${photo.id}-thumb.jpg`,
-    thumbWebp: `/files/thumbs/${photo.id}-thumb.webp`,
+    thumbWebp: thumbWebpExists ? `/files/thumbs/${photo.id}-thumb.webp` : undefined,
     medium: `/files/thumbs/${photo.id}-medium.jpg`,
-    mediumWebp: `/files/thumbs/${photo.id}-medium.webp`,
+    mediumWebp: mediumWebpExists ? `/files/thumbs/${photo.id}-medium.webp` : undefined,
     original: `/files/albums/${photo.albumId}/${photo.id}/original`,
   };
 }
@@ -93,7 +97,8 @@ export function publicRoutes() {
       if (!authed) return res.status(403).json({ error: 'album is locked' });
     }
 
-    const photos = listPhotos(req.app.locals.db, id).map((p) => ({ ...p, ...photoUrls(p) }));
+    const config = req.app.locals.config;
+    const photos = listPhotos(req.app.locals.db, id).map((p) => ({ ...p, ...photoUrls(p, config) }));
     res.json({ photos });
   });
 

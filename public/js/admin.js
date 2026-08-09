@@ -340,6 +340,9 @@ async function renderImportStatus() {
     resEl.innerHTML = (data.results || [])
       .map((r) => `「${escapeHtml(r.title)}」新增 ${r.added},失败 ${r.failed}`)
       .join('<br/>') || '暂无导入记录';
+    if (data.lastError) {
+      resEl.innerHTML += `<div class="sub">扫描异常:${escapeHtml(data.lastError)}</div>`;
+    }
   } catch {
     /* ignore polling errors */
   }

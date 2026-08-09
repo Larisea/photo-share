@@ -56,6 +56,7 @@ export async function savePhotoFromFile(db, config, albumId, filePath, originalN
 
   const ext = extFromMime(info.mime);
   let photoId;
+  let finalOriginal;
   try {
     const infoResult = db
       .prepare(
@@ -73,7 +74,7 @@ export async function savePhotoFromFile(db, config, albumId, filePath, originalN
       );
     photoId = infoResult.lastInsertRowid;
 
-    const finalOriginal = originalPath(config, albumId, photoId, ext);
+    finalOriginal = originalPath(config, albumId, photoId, ext);
     const albumDir = path.dirname(finalOriginal);
     fs.mkdirSync(albumDir, { recursive: true });
 
@@ -108,6 +109,7 @@ export async function savePhotoFromFile(db, config, albumId, filePath, originalN
       safeUnlink(thumbPath(config, photoId, 'medium'));
       safeUnlink(thumbWebpPath(config, photoId, 'thumb'));
       safeUnlink(thumbWebpPath(config, photoId, 'medium'));
+      if (finalOriginal) safeUnlink(finalOriginal);
     }
     throw err;
   }

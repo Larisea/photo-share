@@ -25,3 +25,24 @@ test('generateDerivatives creates jpeg and webp variants', async () => {
   }
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('generateDerivatives keeps jpeg when webp encode fails', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'img-test-'));
+  const jpeg = await fixtureJpeg(false);
+  const src = path.join(dir, 'src.jpg');
+  fs.writeFileSync(src, jpeg);
+  const block = path.join(dir, 'webp-block');
+  fs.mkdirSync(block);
+
+  const paths = {
+    thumbPath: path.join(dir, 't.jpg'),
+    mediumPath: path.join(dir, 'm.jpg'),
+    thumbWebpPath: block,
+    mediumWebpPath: block,
+  };
+  await generateDerivatives(src, paths);
+
+  assert.ok(fs.existsSync(paths.thumbPath), 'jpeg thumb still created');
+  assert.ok(fs.existsSync(paths.mediumPath), 'jpeg medium still created');
+  fs.rmSync(dir, { recursive: true, force: true });
+});

@@ -140,3 +140,35 @@ test('admin import status endpoint requires auth and reports state', async () =>
   assert.ok(Array.isArray(res.body.results));
   cleanup(app, app.locals.config);
 });
+
+test('import results persist across an idle scan', async () => {
+  const { config, db } = makeImporterEnv();
+  const jpeg = await fixtureJpeg();
+  const dir = path.join(config.importDir, 'Keep');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'a.jpg'), jpeg);
+
+  await scanOnce(db, config);
+  await scanOnce(db, config); // import completes, folder emptied
+  await scanOnce(db, config); // idle scan, no folders left
+
+  const state = getImportState();
+  const r = state.results.find((x) => x.title === 'Keep');
+  assert.ok(r, 'history survives idle scans');
+  assert.equal(r.added, 1);
+  db.close();
+  fs.rmSync(config.dataDir, { recursive: true, force: true });
+});
+
+test('scanOnce records an error when the import dir is unreadable', async () => {
+  const { config, db } = makeImporterEnv();
+  fs.rmSync(config.importDir, { recursive: true, force: true });
+  fs.writeFileSync(config.importDir, 'not a directory');
+
+  await scanOnce(db, config);
+
+  const state = getImportState();
+  assert.ok(state.lastError, 'scan error is recorded');
+  db.close();
+  fs.rmSync(config.dataDir, { recursive: true, force: true });
+});

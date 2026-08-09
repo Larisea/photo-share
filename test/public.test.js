@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import request from 'supertest';
 import { makeApp, cleanup } from './helpers.js';
 import { adminCookie, createAlbum, uploadPhoto } from './utils.js';
@@ -100,4 +102,22 @@ test('photo list exposes webp derivative urls', async () => {
   assert.ok(p.thumbWebp.includes(`/files/thumbs/${photo.id}-thumb.webp`));
   assert.ok(p.mediumWebp.includes(`/files/thumbs/${photo.id}-medium.webp`));
   cleanup(app, app.locals.config);
+});
+
+test('photo list omits webp urls when webp derivatives are missing', async () => {
+  const app = makeApp();
+  const cookie = await adminCookie(app);
+  const album = await createAlbum(app, cookie, { title: 'Legacy' });
+  const photo = await uploadPhoto(app, cookie, album.id);
+  const config = app.locals.config;
+
+  fs.unlinkSync(path.join(config.thumbsDir, `${photo.id}-thumb.webp`));
+  fs.unlinkSync(path.join(config.thumbsDir, `${photo.id}-medium.webp`));
+
+  const res = await request(app).get(`/api/albums/${album.id}/photos`);
+  const p = res.body.photos[0];
+  assert.equal(p.thumbWebp, undefined);
+  assert.equal(p.mediumWebp, undefined);
+  assert.ok(p.thumb.startsWith('/files/thumbs/'));
+  cleanup(app, config);
 });

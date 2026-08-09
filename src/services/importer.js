@@ -11,6 +11,7 @@ const TEMP_RE = /\.(part|tmp|partial|swp)$/i;
 const state = {
   running: false,
   lastScanAt: null,
+  lastError: null,
   results: [],
 };
 
@@ -23,10 +24,27 @@ export function getImportState() {
 export function startImporter({ db, config }) {
   if (!config.importEnabled) return false;
   const timer = setInterval(() => {
-    scanOnce(db, config).catch(() => {});
+    scanOnce(db, config).catch((err) => {
+      state.lastError = err?.message || String(err);
+      console.error('[importer] scan failed:', err);
+    });
   }, config.importInterval);
   timer.unref?.();
   return true;
+}
+
+function mergeResults(history, round) {
+  const byTitle = new Map(history.map((r) => [r.title, { ...r }]));
+  for (const r of round) {
+    const prev = byTitle.get(r.title);
+    if (prev) {
+      prev.added += r.added;
+      prev.failed += r.failed;
+    } else {
+      byTitle.set(r.title, { ...r });
+    }
+  }
+  return [...byTitle.values()];
 }
 
 function isImageFile(name) {
@@ -66,8 +84,9 @@ function getOrCreateAlbum(db, title) {
 export async function scanOnce(db, config) {
   if (state.running) return;
   state.running = true;
-  const results = [];
   try {
+    state.lastError = null;
+    const results = [];
     const doneResolved = path.resolve(config.importDoneDir);
     const entries = fs
       .readdirSync(config.importDir, { withFileTypes: true })
@@ -103,8 +122,11 @@ export async function scanOnce(db, config) {
       });
       results.push({ title, added, failed });
     }
-    state.results = results;
+    state.results = mergeResults(state.results, results);
     state.lastScanAt = new Date().toISOString();
+  } catch (err) {
+    state.lastError = err?.message || String(err);
+    console.error('[importer] scan failed:', err);
   } finally {
     state.running = false;
   }

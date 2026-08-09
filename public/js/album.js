@@ -12,10 +12,13 @@ let photos = [];
 
 function photoTile(photo, index) {
   const label = [photo.exif?.dateTaken, photo.exif?.camera].filter(Boolean).join(' · ');
+  const webpSource = photo.thumbWebp
+    ? `<source type="image/webp" srcset="${photo.thumbWebp}" />`
+    : '';
   return `
     <button class="tile" data-index="${index}" style="animation-delay:${Math.min(index * 30, 500)}ms">
       <picture>
-        <source type="image/webp" srcset="${photo.thumbWebp}" />
+        ${webpSource}
         <img src="${photo.thumb}" alt="${escapeHtml(photo.originalName)}" loading="lazy" />
       </picture>
       <span class="hover-info">${escapeHtml(label || photo.originalName)}</span>
