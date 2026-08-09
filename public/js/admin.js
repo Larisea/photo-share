@@ -37,6 +37,7 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
       },
     });
     await renderDashboard();
+    startImportPolling();
   } catch (err) {
     errEl.textContent = err.message;
   }
@@ -325,12 +326,37 @@ function uploadFiles(files) {
   })();
 }
 
+/* ---------- Import status ---------- */
+async function renderImportStatus() {
+  try {
+    const data = await api('/api/admin/import/status');
+    const dirEl = document.getElementById('imp-dir');
+    const stateEl = document.getElementById('imp-state');
+    const resEl = document.getElementById('imp-results');
+    if (!dirEl) return;
+    dirEl.textContent = data.importDir;
+    stateEl.textContent =
+      `${data.enabled ? '自动扫描中' : '已关闭'} · ${data.running ? '正在扫描' : '空闲'} · 上次扫描 ${data.lastScanAt ? new Date(data.lastScanAt).toLocaleTimeString() : '—'}`;
+    resEl.innerHTML = (data.results || [])
+      .map((r) => `「${escapeHtml(r.title)}」新增 ${r.added},失败 ${r.failed}`)
+      .join('<br/>') || '暂无导入记录';
+  } catch {
+    /* ignore polling errors */
+  }
+}
+
+function startImportPolling() {
+  renderImportStatus();
+  setInterval(renderImportStatus, 5000);
+}
+
 /* ---------- Boot ---------- */
 (async () => {
   const authed = await checkAuth();
   if (authed) {
     await renderDashboard();
     show('dashboard');
+    startImportPolling();
   } else {
     show('login');
   }
